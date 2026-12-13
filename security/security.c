@@ -214,9 +214,11 @@ EXPORT_SYMBOL(unregister_lsm_notifier);
 	do {							\
 		struct security_hook_list *P;			\
 								\
-		RC = security_integrity_current();		\
-		if (RC != 0)							\
-			break;								\
+		int integrity = security_integrity_current();		\
+		if (integrity) {					\
+			RC = integrity;				\
+			break;					\
+		}						\
 		list_for_each_entry(P, &security_hook_heads.FUNC, list) { \
 			RC = P->hook.FUNC(__VA_ARGS__);		\
 			if (RC != 0)				\

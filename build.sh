@@ -162,6 +162,9 @@ SET_ZIPNAME() {
         MINT_VARIANT="OneUI"
         ONEUI_VERSION="$((BUILD_ANDROID_PLATFORM - 8))"
         ;;
+    halium)
+        MINT_VARIANT="Halium"
+        ;;
     esac
 
     if [[ $BUILD_KERNEL_BRANCH == mainline ]]; then

@@ -47,3 +47,7 @@ obj-$(CONFIG_TZ_TELEMETRY)		+= tz_telemetry.o
 obj-$(CONFIG_TZ_TRANSPORT)		+= tz_transport.o
 
 obj-$(CONFIG_TZDEV_DEBUG)		+= tests/
+
+# Resolve inline .incbin paths when Kbuild uses a separate output directory.
+CFLAGS_tz_deploy_tzar.o += -Wa,-I,$(abspath $(srctree))
+$(obj)/tz_deploy_tzar.o: $(src)/startup.tzar $(src)/startup_old.tzar

@@ -128,9 +128,11 @@ int ems_need_active_balance(enum cpu_idle_type idle, struct sched_domain *sd,
 
 int ems_select_task_rq_fair(struct task_struct *p, int prev_cpu, int sync, int wake)
 {
-	int cpu;
+	int cpu = -1;
 
-	cpu = __ems_select_task_rq_fair(p, prev_cpu, sync, wake);
+	/* Before cpufreq initializes the energy tables, fall back to CFS. */
+	if (ems_get_energy_table_status())
+		cpu = __ems_select_task_rq_fair(p, prev_cpu, sync, wake);
 
 	EMS_CPU(p) = cpu;
 	return cpu;

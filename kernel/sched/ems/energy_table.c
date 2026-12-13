@@ -66,12 +66,12 @@ static bool energy_initialized;
 
 void ems_set_energy_table_status(bool status)
 {
-	energy_initialized = status;
+	smp_store_release(&energy_initialized, status);
 }
 
 bool ems_get_energy_table_status(void)
 {
-	return energy_initialized;
+	return smp_load_acquire(&energy_initialized);
 }
 
 inline unsigned int et_get_cpu_mips(unsigned int cpu)

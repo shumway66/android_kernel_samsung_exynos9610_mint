@@ -288,6 +288,15 @@ static void exynos_reboot(enum reboot_mode mode, const char *cmd)
 		}
 	}
 
+	/*
+	 * Halium bring-up safety net: a plain reboot within 3 minutes of boot
+	 * (reboot loops) goes to recovery so the device stays reachable.
+	 */
+	if ((!cmd || !*cmd) && ktime_to_ms(ktime_get_boottime()) < 180000) {
+		pr_emerg("%s: early reboot, entering recovery\n", __func__);
+		__raw_writel(REBOOT_MODE_RECOVERY, addr);
+	}
+
 	/* Check by each SoC */
 	soc_id = exynos_soc_info.product_id;
 	revision = exynos_soc_info.revision;

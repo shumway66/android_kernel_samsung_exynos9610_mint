@@ -1137,7 +1137,8 @@ bool fast_path_eligible(struct tp_env *env)
 		return false;
 
 	/* Cond 5: Previous CPU capacity must be same as start CPU capacity */
-	if (capacity_max_of(start_cpu) != capacity_max_of(env->src_cpu))
+	if (start_cpu >= nr_cpu_ids ||
+	    capacity_max_of(start_cpu) != capacity_max_of(env->src_cpu))
 		return false;
 
 	/* Cond 6: Previous CPU should be idle */
@@ -1305,7 +1306,7 @@ out:
 	return target_cpu;
 }
 
-int __init core_init()
+int __init core_init(void)
 {
 	tex_init();
 	prefer_cpu_init();
