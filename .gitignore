@@ -213,3 +213,5 @@ arch/arm/vdso/vdsomunge
 kernel/config_data.h
 firmware/calliope_*.bin
 firmware/Tfa9872.cnt
+firmware/*_AUDIO_SLSI.bin
+firmware/tfadsp.bin
