@@ -241,7 +241,7 @@ static struct cred *susfs_switch_to_ksu_domain(void) {
 		return NULL;
 	}
 
-	setup_selinux("u:r:ksu:s0", cred);
+	setup_selinux("u:r:su:s0", cred);
 	commit_creds(cred);
 
 	if (!susfs_is_current_ksu_domain()) {
@@ -2679,7 +2679,7 @@ static int susfs_sdcard_monitor_fn(void *data)
 		return -ENOMEM;
 	}
 
-	setup_selinux("u:r:ksu:s0", cred);
+	setup_selinux("u:r:su:s0", cred);
 	commit_creds(cred);
 
 	if (!susfs_is_current_ksu_domain()) {

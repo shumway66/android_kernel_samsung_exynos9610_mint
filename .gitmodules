@@ -2,4 +2,4 @@
 	path = KernelSU
 	url = https://github.com/shumway66/KernelSU.git
 	ignore = dirty
-	branch = legacy-4.14
+	branch = legacy-4.14-susfs
