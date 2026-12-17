@@ -3364,7 +3364,8 @@ static int selinux_inode_permission(struct inode *inode, int mask)
              }
          }
          if (isec->initialized != 1)
-             pr_err("SELinux : inode->i_security is not initialized. not fixed.\n");
+             pr_err("SELinux : inode->i_security is not initialized. not fixed. fs=%s ino=%lu mode=%o sclass=%u isid=%u comm=%s\n",
+                    inode->i_sb->s_type->name, inode->i_ino, inode->i_mode, isec->sclass, isec->sid, current->comm); /* UR DEBUG */
     }
 // ] SEC_SELINUX_PORTING_COMMON
 

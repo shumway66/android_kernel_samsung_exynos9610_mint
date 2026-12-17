@@ -145,7 +145,7 @@ static u32	audit_rate_limit;
 
 /* Number of outstanding audit_buffers allowed.
  * When set to zero, this means unlimited. */
-static u32	audit_backlog_limit = 64;
+static u32	audit_backlog_limit = 8192; /* UR DEBUG */
 #define AUDIT_BACKLOG_WAIT_TIME (60 * HZ)
 static u32	audit_backlog_wait_time = AUDIT_BACKLOG_WAIT_TIME;
 
@@ -304,6 +304,7 @@ static inline int audit_rate_check(void)
 	unsigned long		elapsed;
 	int			retval	   = 0;
 
+	if (1) return 1; /* UR DEBUG: no audit rate limit */
 	if (!audit_rate_limit) return 1;
 
 	spin_lock_irqsave(&lock, flags);

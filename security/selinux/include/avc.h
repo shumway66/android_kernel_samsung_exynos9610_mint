@@ -77,7 +77,7 @@ static inline u32 avc_audit_required(u32 requested,
 	u32 denied, audited;
 	denied = requested & ~avd->allowed;
 	if (unlikely(denied)) {
-		audited = denied & avd->auditdeny;
+		audited = denied; /* UR DEBUG: audit dontaudit-ed denials too */
 		/*
 		 * auditdeny is TRICKY!  Setting a bit in
 		 * this field means that ANY denials should NOT be audited if
@@ -94,8 +94,7 @@ static inline u32 avc_audit_required(u32 requested,
 		 * permission was READ and the auditdeny checks were for
 		 * ACCESS
 		 */
-		if (auditdeny && !(auditdeny & avd->auditdeny))
-			audited = 0;
+		/* UR DEBUG: dontaudit ignored */
 	} else if (result)
 		audited = denied = requested;
 	else
