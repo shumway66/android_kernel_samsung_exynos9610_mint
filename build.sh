@@ -241,9 +241,10 @@ BUILD_IMAGE() {
 	script_echo "     Android Version: $PLATFORM_VERSION"
 	script_echo "Security patch level: $PLATFORM_PATCH_LEVEL"
 
+    local SELINUX_CMDLINE=""; $BUILD_KERNEL_PERMISSIVE && SELINUX_CMDLINE="androidboot.selinux=permissive "
     "$TOP/tools/make/bin/mkbootimg" \
         --kernel "$TOP/arch/arm64/boot/Image" --ramdisk "$TOP/tools/make/$RAMDISK" \
-        --cmdline "androidboot.selinux=permissive loop.max_part=7" --board "$DEVICE_KERNEL_BOARD" \
+        --cmdline "${SELINUX_CMDLINE}loop.max_part=7" --board "$DEVICE_KERNEL_BOARD" \
         --base "$DEVICE_KERNEL_BASE" --pagesize "$DEVICE_KERNEL_PAGESIZE" \
         --kernel_offset "$DEVICE_KERNEL_OFFSET" --ramdisk_offset "$DEVICE_RAMDISK_OFFSET" \
         --second_offset "$DEVICE_SECOND_OFFSET" --tags_offset "$DEVICE_TAGS_OFFSET" \
