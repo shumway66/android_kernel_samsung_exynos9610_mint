@@ -1110,6 +1110,14 @@ static ssize_t write_sysrq_trigger(struct file *file, const char __user *buf,
 
 		if (get_user(c, buf))
 			return -EFAULT;
+		/* DEBUG ONLY (ksu-enforcing-debug, never released): refuse userspace crash
+		 * requests so the phone stays up; log who asked and from where. */
+		if (c == 'c') {
+			pr_emerg("sysrq-debug: IGNORED crash request from %s (pid %d tgid %d)\n",
+				 current->comm, task_pid_nr(current), task_tgid_nr(current));
+			dump_stack();
+			return count;
+		}
 		__handle_sysrq(c, false);
 	}
 
