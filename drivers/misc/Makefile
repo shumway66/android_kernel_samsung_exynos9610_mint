@@ -87,3 +87,8 @@ OBJCOPYFLAGS_lkdtm_rodata_objcopy.o := \
 targets += lkdtm_rodata.o lkdtm_rodata_objcopy.o
 $(obj)/lkdtm_rodata_objcopy.o: $(obj)/lkdtm_rodata.o FORCE
 	$(call if_changed,objcopy)
+
+# DeX button in the quick panel; the real DisplayPort driver creates the same class
+ifneq ($(CONFIG_EXYNOS_DISPLAYPORT),y)
+obj-y				+= ur_dex_class.o
+endif
