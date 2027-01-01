@@ -91,6 +91,17 @@ static char mac_addr_override[] = "ff:ff:ff:ff:ff:ff";
 module_param_string(mac_addr, mac_addr_override, sizeof(mac_addr_override), S_IRUGO | S_IWUSR);
 MODULE_PARM_DESC(mac_addr_override, "WLAN MAC address override");
 
+/* Ultimate Kernel A50: with the screen off the driver let every registered multicast group through, also while the
+ * phone sleeps. On a home network that is IGMP queries, mDNS and SSDP from TVs, boxes and routers: hundreds of
+ * wake-ups an hour. With this on (default), IPv4 groups are let through only while the host is awake; in sleep the
+ * all-multicast opt-out drops them, like Samsung's own "enhanced" filter mode does. IPv6 groups are not changed:
+ * router advertisements and neighbour discovery arrive on them. Applies from the next screen-off.
+ * /sys/module/scsc_wlan/parameters/mc_ipv4_awake_only: 1 = on, 0 = as before.
+ */
+static bool mc_ipv4_awake_only = true;
+module_param(mc_ipv4_awake_only, bool, S_IRUGO | S_IWUSR);
+MODULE_PARM_DESC(mc_ipv4_awake_only, "In sleep, drop IPv4 multicast for registered groups (1, default) or wake for it (0)");
+
 static int slsi_mib_open_file(struct slsi_dev *sdev, struct slsi_dev_mib_info *mib_info, const struct firmware **fw);
 static int slsi_mib_close_file(struct slsi_dev *sdev, const struct firmware *e);
 static int slsi_mib_download_file(struct slsi_dev *sdev, struct slsi_dev_mib_info *mib_info);
@@ -4203,6 +4214,14 @@ int  slsi_set_multicast_packet_filters(struct slsi_dev *sdev, struct net_device 
 							  &pkt_filter_elem[num_filters], &pkt_filters_len);
 		else
 #endif
+		/* 01:00:5e:xx:xx:xx is an IPv4 group: awake only, see mc_ipv4_awake_only */
+		if (mc_ipv4_awake_only && ndev_vif->sta.regd_mc_addr[i][0] == 0x01 &&
+		    ndev_vif->sta.regd_mc_addr[i][1] == 0x00 && ndev_vif->sta.regd_mc_addr[i][2] == 0x5e)
+			slsi_create_packet_filter_element(mc_filter_id,
+							  FAPI_PACKETFILTERMODE_OPT_IN,
+							  1, &pattern_desc[0],
+							  &pkt_filter_elem[num_filters], &pkt_filters_len);
+		else
 			slsi_create_packet_filter_element(mc_filter_id,
 							  FAPI_PACKETFILTERMODE_OPT_IN |
 							  FAPI_PACKETFILTERMODE_OPT_IN_SLEEP,
