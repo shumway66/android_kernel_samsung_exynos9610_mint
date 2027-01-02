@@ -102,6 +102,134 @@ static bool mc_ipv4_awake_only = true;
 module_param(mc_ipv4_awake_only, bool, S_IRUGO | S_IWUSR);
 MODULE_PARM_DESC(mc_ipv4_awake_only, "In sleep, drop IPv4 multicast for registered groups (1, default) or wake for it (0)");
 
+/* Ultimate Kernel A50, test aid: which packets wake the phone over Wi-Fi. Every packet the firmware flags as the
+ * wake-up packet is counted in a small table, grouped by kind:
+ *   cat /sys/module/scsc_wlan/parameters/wake_pkts        (write anything to it to clear the table)
+ * Columns: count, uc/mc/bc, destination MAC (groups only), ethertype, IP protocol, port (the lower of source and
+ * destination port; ICMP/IGMP type; ARP operation), sender address if it is on the local network.
+ */
+#define UR_WAKE_MAX 48
+struct ur_wake_ent {
+	u8  dst[ETH_ALEN];
+	u16 etype;
+	u8  proto;
+	u16 port;
+	u32 lan;
+	u32 count;
+};
+
+static struct ur_wake_ent ur_wake_tab[UR_WAKE_MAX];
+static u32 ur_wake_other, ur_wake_total;
+static DEFINE_SPINLOCK(ur_wake_lock);
+
+static bool ur_is_lan(u32 a) /* host byte order */
+{
+	return (a >> 24) == 10 || (a >> 20) == 0xac1 || (a >> 16) == 0xc0a8 || (a >> 16) == 0xa9fe;
+}
+
+static void ur_wake_record(struct ethhdr *ehdr, int len)
+{
+	struct ur_wake_ent k;
+	unsigned long flags;
+	u8 *p = (u8 *)(ehdr + 1);
+	int plen = len - (int)sizeof(struct ethhdr), i;
+
+	memset(&k, 0, sizeof(k));
+	if (is_multicast_ether_addr(ehdr->h_dest))
+		ether_addr_copy(k.dst, ehdr->h_dest);
+	k.etype = be16_to_cpu(ehdr->h_proto);
+	if (k.etype == ETH_P_IP && plen >= (int)sizeof(struct iphdr)) {
+		struct iphdr *ip = (struct iphdr *)p;
+		int hl = ip->ihl * 4;
+		u32 src = be32_to_cpu(ip->saddr);
+
+		k.proto = ip->protocol;
+		if (ur_is_lan(src))
+			k.lan = src;
+		if (hl >= (int)sizeof(struct iphdr) && plen >= hl + 4) {
+			u16 sp = (p[hl] << 8) | p[hl + 1], dp = (p[hl + 2] << 8) | p[hl + 3];
+
+			if (k.proto == IPPROTO_TCP || k.proto == IPPROTO_UDP)
+				k.port = min(sp, dp);
+			else if (k.proto == IPPROTO_ICMP || k.proto == IPPROTO_IGMP)
+				k.port = p[hl];
+		}
+	} else if (k.etype == ETH_P_IPV6 && plen >= (int)sizeof(struct ipv6hdr)) {
+		struct ipv6hdr *ip6 = (struct ipv6hdr *)p;
+		int hl = sizeof(struct ipv6hdr);
+
+		k.proto = ip6->nexthdr;
+		if ((ip6->saddr.s6_addr[0] == 0xfe) && ((ip6->saddr.s6_addr[1] & 0xc0) == 0x80))
+			k.lan = 0xfe800000; /* link-local sender */
+		if (plen >= hl + 4) {
+			u16 sp = (p[hl] << 8) | p[hl + 1], dp = (p[hl + 2] << 8) | p[hl + 3];
+
+			if (k.proto == IPPROTO_TCP || k.proto == IPPROTO_UDP)
+				k.port = min(sp, dp);
+			else if (k.proto == IPPROTO_ICMPV6)
+				k.port = p[hl];
+		}
+	} else if (k.etype == ETH_P_ARP && plen >= 28) {
+		k.port = (p[6] << 8) | p[7];                                         /* 1 request, 2 reply */
+		k.lan = ((u32)p[14] << 24) | (p[15] << 16) | (p[16] << 8) | p[17];   /* sender IP */
+	}
+
+	spin_lock_irqsave(&ur_wake_lock, flags);
+	ur_wake_total++;
+	for (i = 0; i < UR_WAKE_MAX; i++) {
+		struct ur_wake_ent *e = &ur_wake_tab[i];
+
+		if (!e->count) {
+			*e = k;
+			e->count = 1;
+			break;
+		}
+		if (e->etype == k.etype && e->proto == k.proto && e->port == k.port && e->lan == k.lan &&
+		    ether_addr_equal(e->dst, k.dst)) {
+			e->count++;
+			break;
+		}
+	}
+	if (i == UR_WAKE_MAX)
+		ur_wake_other++;
+	spin_unlock_irqrestore(&ur_wake_lock, flags);
+}
+
+static int ur_wake_get(char *buf, const struct kernel_param *kp)
+{
+	unsigned long flags;
+	int i, n = 0;
+
+	spin_lock_irqsave(&ur_wake_lock, flags);
+	n += scnprintf(buf + n, PAGE_SIZE - n, "total %u other %u\n", ur_wake_total, ur_wake_other);
+	for (i = 0; i < UR_WAKE_MAX && ur_wake_tab[i].count && n < PAGE_SIZE - 80; i++) {
+		struct ur_wake_ent *e = &ur_wake_tab[i];
+		__be32 lan = cpu_to_be32(e->lan);
+
+		n += scnprintf(buf + n, PAGE_SIZE - n, "%u %s %pM eth=%04x proto=%u port=%u src=%pI4\n", e->count,
+			       is_broadcast_ether_addr(e->dst) ? "bc" : is_multicast_ether_addr(e->dst) ? "mc" : "uc",
+			       e->dst, e->etype, e->proto, e->port, &lan);
+	}
+	spin_unlock_irqrestore(&ur_wake_lock, flags);
+	return n;
+}
+
+static int ur_wake_set(const char *val, const struct kernel_param *kp)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&ur_wake_lock, flags);
+	memset(ur_wake_tab, 0, sizeof(ur_wake_tab));
+	ur_wake_other = 0;
+	ur_wake_total = 0;
+	spin_unlock_irqrestore(&ur_wake_lock, flags);
+	return 0;
+}
+
+static const struct kernel_param_ops ur_wake_ops = { .set = ur_wake_set, .get = ur_wake_get };
+module_param_cb(wake_pkts, &ur_wake_ops, NULL, S_IRUGO | S_IWUSR);
+MODULE_PARM_DESC(wake_pkts, "Packets that woke the host, by kind (read); write to clear");
+
 static int slsi_mib_open_file(struct slsi_dev *sdev, struct slsi_dev_mib_info *mib_info, const struct firmware **fw);
 static int slsi_mib_close_file(struct slsi_dev *sdev, const struct firmware *e);
 static int slsi_mib_download_file(struct slsi_dev *sdev, struct slsi_dev_mib_info *mib_info);
@@ -7798,6 +7926,7 @@ void slsi_rx_update_wake_stats(struct slsi_dev *sdev, struct ethhdr *ehdr, int b
 	wake_reason_count->total_rx_data_wake++;
 	if (buff_len < sizeof(struct ethhdr))
 		goto exit;
+	ur_wake_record(ehdr, buff_len);
 	if (is_broadcast_ether_addr(ehdr->h_dest)) {
 		wake_reason_count->rx_wake_details.rx_broadcast_cnt++;
 		SLSI_DBG3(sdev, SLSI_RX, "Wakeup by broadcast rx data packet:%d\n", wake_reason_count->rx_wake_details.rx_broadcast_cnt);
